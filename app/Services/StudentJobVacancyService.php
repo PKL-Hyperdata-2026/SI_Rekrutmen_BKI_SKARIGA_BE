@@ -294,6 +294,8 @@ class StudentJobVacancyService
                         'job_application_id' => $application->id,
                         'applicant_name' => $applicantName,
                         'position' => $vacancy->position,
+                        'nama' => $applicantName,
+                        'posisi' => $vacancy->position,
                     ],
                     true
                 );

@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\JobApplication;
 use App\Models\JobVacancy;
 use App\Models\Major;
+use App\Models\Notification;
 use App\Models\RecruitmentAttendance;
 use App\Models\SelectionStage;
 use App\Models\StandardType;
@@ -16,6 +17,7 @@ use Database\Seeders\ApplicationStageHistoryStandardTypeSeeder;
 use Database\Seeders\JobApplicationStandardTypeSeeder;
 use Database\Seeders\JobVacancyStandardTypeSeeder;
 use Database\Seeders\MajorSeeder;
+use Database\Seeders\MessageTemplateSeeder;
 use Database\Seeders\RecruitmentAttendanceStandardTypeSeeder;
 use Database\Seeders\SelectionStageStandardTypeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,6 +32,7 @@ beforeEach(function () {
         JobVacancyStandardTypeSeeder::class,
         RecruitmentAttendanceStandardTypeSeeder::class,
         MajorSeeder::class,
+        MessageTemplateSeeder::class,
     ]);
 
     $this->adminUser = User::factory()->create([
@@ -174,6 +177,12 @@ test('admin can validate attendance as verified', function () {
         'validation_status' => 'verified',
         'validated_by' => $this->adminUser->id,
     ]);
+
+    $notification = Notification::where('user_id', $this->studentUser->id)
+        ->where('type', 'attendance_validated')
+        ->firstOrFail();
+    expect($notification->title)->not->toContain('{');
+    expect($notification->message)->not->toContain('{');
 });
 
 test('admin can reject attendance', function () {
@@ -195,6 +204,13 @@ test('admin can reject attendance', function () {
         'validated_by' => $this->adminUser->id,
         'notes' => 'Lokasi anomali dan selfie blur.',
     ]);
+
+    $notification = Notification::where('user_id', $this->studentUser->id)
+        ->where('type', 'attendance_rejected')
+        ->firstOrFail();
+    expect($notification->title)->not->toContain('{');
+    expect($notification->message)->not->toContain('{');
+    expect($notification->message)->toContain('Lokasi anomali dan selfie blur.');
 });
 
 test('admin cannot revalidate already validated attendance', function () {

@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\JobApplication;
 use App\Models\JobVacancy;
 use App\Models\Major;
+use App\Models\Notification;
 use App\Models\RecruitmentAttendance;
 use App\Models\SelectionResult;
 use App\Models\SelectionStage;
@@ -17,6 +18,7 @@ use Database\Seeders\ApplicationStageHistoryStandardTypeSeeder;
 use Database\Seeders\JobApplicationStandardTypeSeeder;
 use Database\Seeders\JobVacancyStandardTypeSeeder;
 use Database\Seeders\MajorSeeder;
+use Database\Seeders\MessageTemplateSeeder;
 use Database\Seeders\RecruitmentAttendanceStandardTypeSeeder;
 use Database\Seeders\SelectionStageStandardTypeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,6 +29,7 @@ beforeEach(function () {
     $this->seed([
         JobVacancyStandardTypeSeeder::class,
         MajorSeeder::class,
+        MessageTemplateSeeder::class,
         JobApplicationStandardTypeSeeder::class,
         ApplicationStageHistoryStandardTypeSeeder::class,
         RecruitmentAttendanceStandardTypeSeeder::class,
@@ -227,6 +230,13 @@ test('hrd can create test schedule with stage type and auto allocates passed app
         'id' => $appPassed1->id,
         'current_stage_id' => $stageId,
     ]);
+
+    $notification = Notification::where('user_id', $this->studentA->user_id)
+        ->where('type', 'test_scheduled')
+        ->firstOrFail();
+    expect($notification->title)->not->toContain('{');
+    expect($notification->message)->not->toContain('{');
+    expect($notification->message)->toContain('Aula SKARIGA lt2');
 });
 
 test('hrd rejects invalid time format', function () {
@@ -454,6 +464,13 @@ test('hrd can view participants and send individual and bulk reminders', functio
         'user_id' => $this->studentA->user_id,
         'type' => 'test_reminder',
     ]);
+
+    $reminder = Notification::where('user_id', $this->studentA->user_id)
+        ->where('type', 'test_reminder')
+        ->firstOrFail();
+    expect($reminder->title)->not->toContain('{');
+    expect($reminder->message)->not->toContain('{');
+    expect($reminder->message)->toContain('Lab 1');
 
     // Send bulk reminder to all
     $bulkRemindResponse = $this->actingAs($this->hrdUserA)

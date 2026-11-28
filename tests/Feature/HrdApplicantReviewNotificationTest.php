@@ -13,6 +13,7 @@ use Database\Seeders\ApplicationStageHistoryStandardTypeSeeder;
 use Database\Seeders\JobApplicationStandardTypeSeeder;
 use Database\Seeders\JobVacancyStandardTypeSeeder;
 use Database\Seeders\MajorSeeder;
+use Database\Seeders\MessageTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -21,6 +22,7 @@ beforeEach(function () {
     $this->seed([
         JobVacancyStandardTypeSeeder::class,
         MajorSeeder::class,
+        MessageTemplateSeeder::class,
         JobApplicationStandardTypeSeeder::class,
         ApplicationStageHistoryStandardTypeSeeder::class,
     ]);
@@ -103,6 +105,8 @@ test('reject single applicant sends notification', function () {
     $this->assertNotNull($notification);
     $this->assertStringContainsString('Operator Produksi', $notification->title);
     $this->assertStringContainsString('PT Astra Honda Motor', $notification->message);
+    expect($notification->title)->not->toContain('{');
+    expect($notification->message)->not->toContain('{');
 });
 
 test('bulk review reject sends notification to all rejected', function () {

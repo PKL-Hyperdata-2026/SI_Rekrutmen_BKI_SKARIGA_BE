@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\JobApplication;
 use App\Models\JobVacancy;
 use App\Models\Major;
+use App\Models\Notification;
 use App\Models\RecruitmentAttendance;
 use App\Models\StandardType;
 use App\Models\StudentAlumni;
@@ -19,6 +20,7 @@ use Database\Seeders\CompanyIndustrySeeder;
 use Database\Seeders\JobApplicationStandardTypeSeeder;
 use Database\Seeders\JobVacancyStandardTypeSeeder;
 use Database\Seeders\MajorSeeder;
+use Database\Seeders\MessageTemplateSeeder;
 use Database\Seeders\PlacementStatusStandardTypeSeeder;
 use Database\Seeders\RecruitmentAttendanceStandardTypeSeeder;
 use Database\Seeders\SelectionStageStandardTypeSeeder;
@@ -63,6 +65,7 @@ class EndToEndRecruitmentLifecycleTest extends TestCase
             CompanyIndustrySeeder::class,
             ClassSeeder::class,
             MajorSeeder::class,
+            MessageTemplateSeeder::class,
             JobVacancyStandardTypeSeeder::class,
             SelectionStageStandardTypeSeeder::class,
             JobApplicationStandardTypeSeeder::class,
@@ -181,6 +184,12 @@ class EndToEndRecruitmentLifecycleTest extends TestCase
             ->firstOrFail();
 
         $this->assertSame($this->statusPending->id, $application->status_id);
+
+        $applicationNotification = Notification::where('user_id', $this->hrdUser->id)
+            ->where('type', 'job_application')
+            ->firstOrFail();
+        $this->assertStringNotContainsString('{', $applicationNotification->title);
+        $this->assertStringNotContainsString('{', $applicationNotification->message);
 
         // Siswa can view their application in my-applications
         $myAppResponse = $this->actingAs($this->studentUser, 'sanctum')
@@ -486,6 +495,12 @@ class EndToEndRecruitmentLifecycleTest extends TestCase
         $studentCheck->assertStatus(200)
             ->assertJsonPath('data.status.code', 'rejected')
             ->assertJsonPath('data.selectionResult.decision', 'tidak_diterima');
+
+        $failedNotification = Notification::where('user_id', $this->studentUser->id)
+            ->where('type', 'selection_failed')
+            ->firstOrFail();
+        $this->assertStringNotContainsString('{', $failedNotification->title);
+        $this->assertStringNotContainsString('{', $failedNotification->message);
     }
 
     /**

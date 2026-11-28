@@ -347,6 +347,9 @@ class HrdApplicantReviewService
                         'position' => $position,
                         'company_name' => $companyName,
                         'notes' => $notes,
+                        'posisi' => $position,
+                        'perusahaan' => $companyName,
+                        'catatan' => $notes,
                     ],
                     false
                 );

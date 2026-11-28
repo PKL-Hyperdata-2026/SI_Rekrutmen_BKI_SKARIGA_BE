@@ -289,7 +289,12 @@ class HrdSelectionResultService
                             'selection_accepted',
                             'Pengumuman Kelulusan: '.$vacancy->title,
                             "Selamat! Anda dinyatakan DITERIMA pada posisi {$vacancy->position} ({$vacancy->title}). Silakan unduh surat penempatan di portal siswa.",
-                            ['application_id' => $app->id, 'decision' => 'diterima'],
+                            [
+                                'application_id' => $app->id,
+                                'decision' => 'diterima',
+                                'posisi' => $vacancy->position,
+                                'judul' => $vacancy->title,
+                            ],
                             true
                         );
 
@@ -310,7 +315,12 @@ class HrdSelectionResultService
                             'selection_failed',
                             'Pengumuman Kelulusan: '.$vacancy->title,
                             "Terima kasih telah berpartisipasi pada seleksi {$vacancy->title}. Saat ini Anda belum berhasil lolos. Tetap semangat!",
-                            ['application_id' => $app->id, 'decision' => 'tidak_diterima'],
+                            [
+                                'application_id' => $app->id,
+                                'decision' => 'tidak_diterima',
+                                'posisi' => $vacancy->position,
+                                'judul' => $vacancy->title,
+                            ],
                             false
                         );
                     }

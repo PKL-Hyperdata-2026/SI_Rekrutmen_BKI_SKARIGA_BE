@@ -20,6 +20,7 @@ use Database\Seeders\CompanyIndustrySeeder;
 use Database\Seeders\JobApplicationStandardTypeSeeder;
 use Database\Seeders\JobVacancyStandardTypeSeeder;
 use Database\Seeders\MajorSeeder;
+use Database\Seeders\MessageTemplateSeeder;
 use Database\Seeders\PlacementStatusStandardTypeSeeder;
 use Database\Seeders\RecruitmentAttendanceStandardTypeSeeder;
 use Database\Seeders\SelectionStageStandardTypeSeeder;
@@ -50,6 +51,7 @@ class AutoPlacementOnAcceptedTest extends TestCase
             CompanyIndustrySeeder::class,
             ClassSeeder::class,
             MajorSeeder::class,
+            MessageTemplateSeeder::class,
             JobVacancyStandardTypeSeeder::class,
             SelectionStageStandardTypeSeeder::class,
             JobApplicationStandardTypeSeeder::class,
@@ -145,5 +147,9 @@ class AutoPlacementOnAcceptedTest extends TestCase
         $types = $notifications->pluck('type')->all();
         $this->assertContains('selection_accepted', $types);
         $this->assertContains('tracer_study_reminder', $types);
+
+        $accepted = $notifications->firstWhere('type', 'selection_accepted');
+        $this->assertStringNotContainsString('{', $accepted->title);
+        $this->assertStringNotContainsString('{', $accepted->message);
     }
 }

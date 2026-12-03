@@ -14,6 +14,7 @@ Laravel 13, PHP 8.3+, PostgreSQL, Laravel Sanctum authentication. Timezone: Asia
 composer install                           # Install PHP dependencies
 php artisan serve                          # Start local dev server
 php artisan test                           # Run test suite
+php artisan l5-swagger:generate            # Regenerate OpenAPI spec (storage/api-docs/api-docs.json)
 php artisan migrate                        # Run pending database migrations
 php artisan db:seed                        # Seed initial master data
 php artisan make:request StoreXRequest     # Generate Form Request validator
@@ -30,6 +31,7 @@ php artisan make:model X -m                # Generate Model with migration
 6. NEVER edit or commit `.env` files.
 7. NEVER edit files inside `vendor/`.
 8. Update `CODEBASE.md` whenever models, services, schema, or routes change.
+9. Keep Controllers clean: place all OpenAPI PHP 8 attributes (`#[OA\...]`) inside `app/OpenApi/` and run `php artisan l5-swagger:generate` whenever endpoints or payloads change.
 
 ## Non-Default Conventions (Things You'd Get Wrong)
 - Controller responsibilities: Controller acts only as HTTP dispatcher. It accepts the FormRequest, calls the corresponding method in `app/Services/`, and returns the response using `ResponseService` or JsonResource.

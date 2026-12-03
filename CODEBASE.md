@@ -83,6 +83,7 @@ backend/app/
 │   ├── Middleware/
 │   │   ├── DecryptRequest.php                         # Otomatis mendekripsi ID terenkripsi pada request
 │   │   ├── EnsureAccountIsActive.php                  # Tolak akun non-aktif + cabut tokennya (global, prepended ke grup api)
+│   │   ├── EnsureSwaggerAccessible.php                # Gate akses Swagger UI & /docs (404 jika L5_SWAGGER_ENABLED=false)
 │   │   └── RBAC.php                                   # Role-Based Access Control middleware (aliased as 'role')
 │   ├── Requests/
 │   │   ├── AdminReportFilterRequest.php
@@ -171,6 +172,10 @@ backend/app/
 │       └── UserResource.php
 ├── Mail/
 │   └── ResetPasswordMail.php                          # Mailable template for password reset link
+├── OpenApi/                                           # OpenAPI 3.0 PHP 8 attributes (SSOT via L5-Swagger, terpisah dari Controller)
+│   ├── OpenApiSpec.php                                # Info, Server, SecurityScheme (sanctum), Tags
+│   ├── Schemas/CommonSchemas.php                      # Envelope ResponseService, SelectOption, PaginationMeta
+│   └── Paths/                                         # Spesifikasi endpoint per domain (Auth, Admin, Superadmin, HRD, Student/Alumni)
 ├── Models/
 │   ├── AccessMenu.php                                 # Role-to-menu permission mapping
 │   ├── ActivityLog.php                                # User action audit logging

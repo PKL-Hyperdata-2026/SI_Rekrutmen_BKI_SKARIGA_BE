@@ -10,6 +10,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
+        "darkaonline/l5-swagger": "*",
         "laravel/framework": "^13.8",
         "laravel/octane": "*",
         "laravel/reverb": "^1.0",

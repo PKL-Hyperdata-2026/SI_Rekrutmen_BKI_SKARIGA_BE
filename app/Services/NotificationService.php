@@ -27,11 +27,17 @@ class NotificationService
         bool $sendEmail = true
     ): bool {
         try {
+            $rendered = app(MessageTemplateService::class)->render($type, $data);
+            if ($rendered) {
+                $title = $rendered['subject'];
+                $message = $rendered['body'];
+            }
+
             $notification = Notification::create([
                 'id' => (string) Str::uuid(),
                 'user_id' => $userId,
                 'type' => $type,
-                'title' => $title,
+                'title' => Str::limit($title, 50, ''),
                 'message' => $message,
                 'data' => $data,
             ]);
@@ -74,6 +80,12 @@ class NotificationService
         }
 
         try {
+            $rendered = app(MessageTemplateService::class)->render($type, $data);
+            if ($rendered) {
+                $title = $rendered['subject'];
+                $message = $rendered['body'];
+            }
+
             $now = now();
             $records = [];
             $broadcastPayloads = [];
@@ -84,7 +96,7 @@ class NotificationService
                     'id' => $id,
                     'user_id' => $userId,
                     'type' => $type,
-                    'title' => $title,
+                    'title' => Str::limit($title, 50, ''),
                     'message' => $message,
                     'data' => json_encode($data),
                     'created_at' => $now,

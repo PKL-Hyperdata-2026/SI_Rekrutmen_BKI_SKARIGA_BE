@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Admin\AccessMenuController;
+use App\Http\Controllers\Api\Admin\MessageTemplateController;
 use App\Http\Controllers\Api\Admin\RecruitmentSelectionController;
 use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AdminReportController;
@@ -9,6 +11,7 @@ use App\Http\Controllers\Api\AdminTracerStudyController;
 use App\Http\Controllers\Api\CompanyController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\Hrd\ApplicantReviewController;
+use App\Http\Controllers\Api\Hrd\HrdDashboardController;
 use App\Http\Controllers\Api\Hrd\JobPlacementController;
 use App\Http\Controllers\Api\Hrd\JobVacancyController as HrdJobVacancyController;
 use App\Http\Controllers\Api\Hrd\SelectionResultController;
@@ -37,13 +40,14 @@ Route::middleware('throttle:6,1')->group(function () {
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
+    Route::get('/me/menus', [AccessMenuController::class, 'myMenus']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::prefix('notification')->group(function () {
         Route::get('/', [NotificationController::class, 'index']);
         Route::get('/unread', [NotificationController::class, 'unread']);
         Route::patch('/read-all', [NotificationController::class, 'markAllAsRead']);
-        Route::patch('/{id}/read', [NotificationController::class, 'markAsRead']);
+        Route::patch('/{notification}/read', [NotificationController::class, 'markAsRead']);
     });
 
     Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
@@ -83,6 +87,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/tracer-study', [AdminReportController::class, 'tracerStudy']);
         });
         Route::get('/recruitment-selections', [RecruitmentSelectionController::class, 'index']); // [ADMIN] Seleksi Rekrutmen view-only (Issue #67)
+        Route::apiResource('message-templates', MessageTemplateController::class)->only(['index', 'show', 'update']);
         // TODO: API Admin lainnya
 
         Route::prefix('attendances')->group(function () {
@@ -96,6 +101,8 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::middleware('role:superadmin')->prefix('admin')->name('superadmin.')->group(function () {
+        Route::get('/access-menus', [AccessMenuController::class, 'index']);
+        Route::post('/access-menus', [AccessMenuController::class, 'update']);
         Route::get('/users/options', [UserController::class, 'options']);
         Route::patch('/users/{user}/toggle-active', [UserController::class, 'toggleActive']);
         Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword']);
@@ -103,6 +110,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::middleware('role:hrd')->prefix('hrd')->name('hrd.')->group(function () {
+        Route::get('/dashboard', [HrdDashboardController::class, 'index'])->name('dashboard');
         Route::get('/job-placements/metrics', [JobPlacementController::class, 'metrics']);
         Route::get('/job-placements/options', [JobPlacementController::class, 'options']);
         Route::get('/students-alumni', [JobPlacementController::class, 'studentsAlumni']);
@@ -142,6 +150,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Self-Service Siswa & Alumni Portfolio
     Route::middleware('role:siswa,alumni')->prefix('siswa')->group(function () {
+        Route::get('/dashboard/trends', [StudentJobVacancyController::class, 'trends']);
         Route::get('/portfolio/profile', [PortfolioController::class, 'getProfile']);
         Route::get('/portfolio/options', [PortfolioController::class, 'getOptions']);
         Route::put('/portfolio/profile', [PortfolioController::class, 'updateProfile']);

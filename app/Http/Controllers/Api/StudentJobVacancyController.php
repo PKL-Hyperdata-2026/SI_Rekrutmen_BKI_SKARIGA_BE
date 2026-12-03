@@ -40,8 +40,14 @@ class StudentJobVacancyController extends Controller
 
     public function show(Request $request, string $jobVacancy): Responsable
     {
-        $studentId = $request->user()->studentAlumni?->id;
-        $vacancy = $this->service->getStudentVacancyDetail($jobVacancy, $studentId);
+        $user = $request->user();
+        $studentProfile = $user->studentAlumni;
+        $vacancy = $this->service->getStudentVacancyDetail(
+            $jobVacancy,
+            $user->role,
+            $studentProfile?->id,
+            $studentProfile?->major_id
+        );
 
         return $this->response->message('Detail lowongan kerja berhasil diambil.')
             ->data(new JobVacancyResource($vacancy));
@@ -62,5 +68,13 @@ class StudentJobVacancyController extends Controller
         $app = $this->service->applyToVacancy($jobVacancy, $request->user()->id, $request->user()->role, $request->validated()['notes'] ?? null);
 
         return $this->response->message('Lamaran berhasil dikirim.')->data(new StudentJobApplicationResource($app))->code(201);
+    }
+
+    public function trends(Request $request): Responsable
+    {
+        $data = $this->service->getMonthlyTrends((int) $request->user()->id);
+
+        return $this->response->message('Data tren lowongan dan lamaran berhasil diambil.')
+            ->data($data);
     }
 }

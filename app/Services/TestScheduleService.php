@@ -101,7 +101,7 @@ class TestScheduleService
             ->first();
 
         if (! $schedule) {
-            throw new HttpException(404, 'Jadwal tes tidak ditemukan.');
+            throw new HttpException(403, 'Anda tidak memiliki akses ke jadwal tes ini.');
         }
 
         return $schedule;
@@ -189,7 +189,7 @@ class TestScheduleService
                     $formattedDate = $scheduledAt->translatedFormat('d M Y • H:i').' WIB';
                     $this->notificationService->send(
                         $recipientUserId,
-                        'test_schedule',
+                        'test_scheduled',
                         'Jadwal Tes Baru: '.$stage->name,
                         "Anda telah dijadwalkan untuk mengikuti agenda tes {$stage->name} untuk posisi {$vacancy->position} pada {$formattedDate} di {$stage->location}.",
                         [
@@ -198,6 +198,10 @@ class TestScheduleService
                             'stage_name' => $stage->name,
                             'scheduled_at' => $scheduledAt->toIso8601String(),
                             'location' => $stage->location,
+                            'tahap' => $stage->name,
+                            'tanggal' => $scheduledAt->translatedFormat('d M Y'),
+                            'jam' => $scheduledAt->format('H:i').' WIB',
+                            'lokasi' => $stage->location,
                         ],
                         false
                     );
@@ -375,6 +379,10 @@ class TestScheduleService
                 'stage_history_id' => $history->id,
                 'scheduled_at' => $schedule->scheduled_at?->toIso8601String(),
                 'location' => $schedule->location,
+                'tahap' => $schedule->name,
+                'tanggal' => $schedule->scheduled_at?->translatedFormat('d M Y'),
+                'jam' => $schedule->scheduled_at ? $schedule->scheduled_at->format('H:i').' WIB' : null,
+                'lokasi' => $schedule->location,
             ],
             true
         );
@@ -417,6 +425,10 @@ class TestScheduleService
                     'stage_history_id' => $history->id,
                     'scheduled_at' => $schedule->scheduled_at?->toIso8601String(),
                     'location' => $schedule->location,
+                    'tahap' => $schedule->name,
+                    'tanggal' => $schedule->scheduled_at?->translatedFormat('d M Y'),
+                    'jam' => $schedule->scheduled_at ? $schedule->scheduled_at->format('H:i').' WIB' : null,
+                    'lokasi' => $schedule->location,
                 ],
                 true
             );

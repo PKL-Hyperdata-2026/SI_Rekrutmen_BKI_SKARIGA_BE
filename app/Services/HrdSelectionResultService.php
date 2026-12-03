@@ -6,9 +6,11 @@ namespace App\Services;
 
 use App\Models\ApplicationStageHistory;
 use App\Models\JobApplication;
+use App\Models\JobPlacement;
 use App\Models\JobVacancy;
 use App\Models\SelectionResult;
 use App\Models\StandardType;
+use App\Models\StudentAlumni;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
@@ -127,7 +129,7 @@ class HrdSelectionResultService
                 ->first();
 
             if (! $application) {
-                throw new HttpException(404, 'Data lamaran tidak ditemukan atau bukan milik perusahaan Anda.');
+                throw new HttpException(403, 'Anda tidak memiliki akses ke data lamaran ini.');
             }
 
             $scores = [];
@@ -149,6 +151,10 @@ class HrdSelectionResultService
             $notes = isset($data['notes']) ? (string) $data['notes'] : null;
 
             $result = SelectionResult::firstOrNew(['job_application_id' => $application->id]);
+            if ($result->exists && $result->published_at !== null) {
+                throw new HttpException(422, 'Keputusan seleksi yang sudah dipublikasikan tidak dapat diubah.');
+            }
+
             if (! $result->exists) {
                 $result->created_by = $hrdUserId;
             }
@@ -189,10 +195,14 @@ class HrdSelectionResultService
                 ->first();
 
             if (! $application) {
-                throw new HttpException(404, 'Data lamaran tidak ditemukan.');
+                throw new HttpException(403, 'Anda tidak memiliki akses ke data lamaran ini.');
             }
 
             $result = SelectionResult::firstOrNew(['job_application_id' => $application->id]);
+            if ($result->exists && $result->published_at !== null) {
+                throw new HttpException(422, 'Keputusan seleksi yang sudah dipublikasikan tidak dapat diubah.');
+            }
+
             if (! $result->exists) {
                 $result->created_by = $hrdUserId;
                 $result->admin_selection_status = 'lolos';
@@ -218,7 +228,7 @@ class HrdSelectionResultService
         return DB::transaction(function () use ($companyId, $vacancyId, $hrdUserId): int {
             $vacancy = JobVacancy::where('id', $vacancyId)->where('company_id', $companyId)->first();
             if (! $vacancy) {
-                throw new HttpException(404, 'Lowongan kerja tidak ditemukan.');
+                throw new HttpException(403, 'Anda tidak memiliki akses ke lowongan kerja ini.');
             }
 
             $applications = JobApplication::with(['selectionResult', 'studentAlumni.user'])
@@ -235,20 +245,65 @@ class HrdSelectionResultService
                     continue;
                 }
 
+                if ($res->published_at !== null) {
+                    continue;
+                }
+
                 $res->update([
                     'status' => 'published',
+                    'published_at' => $res->published_at ?? now(),
                     'updated_by' => $hrdUserId,
                 ]);
 
                 if ($res->decision === 'diterima' && $acceptedStatusId) {
                     $app->update(['status_id' => $acceptedStatusId, 'updated_by' => $hrdUserId]);
+
+                    $placementStatusId = StandardType::byCategory('placement_status')->where('code', 'placed')->value('id')
+                        ?? StandardType::byCategory('placement_status')->value('id');
+
+                    if ($app->student_alumni_id) {
+                        JobPlacement::firstOrCreate(
+                            ['job_application_id' => $app->id],
+                            [
+                                'student_alumni_id' => $app->student_alumni_id,
+                                'company_id' => $vacancy->company_id,
+                                'placement_status_id' => $placementStatusId,
+                                'accepted_date' => now()->toDateString(),
+                                'start_date' => null,
+                                'notes' => $res->notes ?? $vacancy->position,
+                                'created_by' => $hrdUserId,
+                                'updated_by' => $hrdUserId,
+                            ]
+                        );
+
+                        StudentAlumni::where('id', $app->student_alumni_id)->update([
+                            'current_company_id' => $vacancy->company_id,
+                            'current_position' => $vacancy->position,
+                            'updated_by' => $hrdUserId,
+                        ]);
+                    }
+
                     if ($app->studentAlumni?->user_id) {
                         $this->notificationService->send(
                             $app->studentAlumni->user_id,
                             'selection_accepted',
                             'Pengumuman Kelulusan: '.$vacancy->title,
                             "Selamat! Anda dinyatakan DITERIMA pada posisi {$vacancy->position} ({$vacancy->title}). Silakan unduh surat penempatan di portal siswa.",
-                            ['application_id' => $app->id, 'decision' => 'diterima'],
+                            [
+                                'application_id' => $app->id,
+                                'decision' => 'diterima',
+                                'posisi' => $vacancy->position,
+                                'judul' => $vacancy->title,
+                            ],
+                            true
+                        );
+
+                        $this->notificationService->send(
+                            $app->studentAlumni->user_id,
+                            'tracer_study_reminder',
+                            'Pembaruan Status Karier & Penempatan: '.$vacancy->title,
+                            "Selamat atas penempatan kerja Anda di {$vacancy->company?->name}. Mohon pastikan profil dan status Tracer Study Anda terbarui secara berkala.",
+                            ['application_id' => $app->id, 'action_url' => '/student/tracer'],
                             true
                         );
                     }
@@ -260,7 +315,12 @@ class HrdSelectionResultService
                             'selection_failed',
                             'Pengumuman Kelulusan: '.$vacancy->title,
                             "Terima kasih telah berpartisipasi pada seleksi {$vacancy->title}. Saat ini Anda belum berhasil lolos. Tetap semangat!",
-                            ['application_id' => $app->id, 'decision' => 'tidak_diterima'],
+                            [
+                                'application_id' => $app->id,
+                                'decision' => 'tidak_diterima',
+                                'posisi' => $vacancy->position,
+                                'judul' => $vacancy->title,
+                            ],
                             false
                         );
                     }
@@ -278,12 +338,13 @@ class HrdSelectionResultService
         return DB::transaction(function () use ($companyId, $vacancyId, $hrdUserId): int {
             $vacancy = JobVacancy::where('id', $vacancyId)->where('company_id', $companyId)->first();
             if (! $vacancy) {
-                throw new HttpException(404, 'Lowongan kerja tidak ditemukan.');
+                throw new HttpException(403, 'Anda tidak memiliki akses ke lowongan kerja ini.');
             }
 
             return SelectionResult::whereHas('jobApplication', fn (Builder $q) => $q->where('job_vacancy_id', $vacancyId))
                 ->update([
                     'status' => 'draft',
+                    'published_at' => null,
                     'updated_by' => $hrdUserId,
                 ]);
         });

@@ -42,6 +42,9 @@ jobs:
       - name: Run test suite
         run: composer test
 
+      - name: Generate OpenAPI documentation
+        run: php artisan l5-swagger:generate
+
       - name: Compile Blade views
         run: php artisan view:cache
 

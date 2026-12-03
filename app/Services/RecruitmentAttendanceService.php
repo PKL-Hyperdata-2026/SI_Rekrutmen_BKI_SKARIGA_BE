@@ -245,6 +245,8 @@ class RecruitmentAttendanceService
                             'attendance_id' => $validated->id,
                             'status' => 'verified',
                             'stage_name' => $stageName,
+                            'tahap' => $stageName,
+                            'posisi' => $vacancyTitle,
                         ],
                         true
                     );
@@ -259,6 +261,9 @@ class RecruitmentAttendanceService
                             'attendance_id' => $validated->id,
                             'status' => 'rejected',
                             'stage_name' => $stageName,
+                            'tahap' => $stageName,
+                            'posisi' => $vacancyTitle,
+                            'catatan' => $notes ? "Catatan: {$notes}" : '',
                         ],
                         true
                     );
@@ -286,6 +291,7 @@ class RecruitmentAttendanceService
 
             $attendances = RecruitmentAttendance::query()
                 ->whereIn('id', $attendanceIds)
+                ->where('validation_status', 'pending')
                 ->with([
                     'stageHistory.jobApplication.studentAlumni.user',
                     'stageHistory.jobApplication.jobVacancy',
@@ -335,6 +341,8 @@ class RecruitmentAttendanceService
                                 'attendance_id' => $attendance->id,
                                 'status' => 'verified',
                                 'stage_name' => $stageName,
+                                'tahap' => $stageName,
+                                'posisi' => $vacancyTitle,
                             ],
                             true
                         );
@@ -349,6 +357,9 @@ class RecruitmentAttendanceService
                                 'attendance_id' => $attendance->id,
                                 'status' => 'rejected',
                                 'stage_name' => $stageName,
+                                'tahap' => $stageName,
+                                'posisi' => $vacancyTitle,
+                                'catatan' => $notes ? "Catatan: {$notes}" : '',
                             ],
                             true
                         );

@@ -11,11 +11,11 @@ use App\Models\JobVacancy;
 use App\Models\SelectionResult;
 use App\Models\SelectionStage;
 use App\Models\StandardType;
-use App\Services\NotificationService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Throwable;
 
 class HrdApplicantReviewService
 {
@@ -137,7 +137,7 @@ class HrdApplicantReviewService
             ->first();
 
         if (! $application) {
-            throw new HttpException(404, 'Data lamaran tidak ditemukan.');
+            throw new HttpException(403, 'Anda tidak memiliki akses ke data lamaran ini.');
         }
 
         return $application;
@@ -176,7 +176,7 @@ class HrdApplicantReviewService
                     $this->assertReviewable($application);
                     $this->applyDecision($application, $decision, $notes, $hrdUserId);
                     $succeeded++;
-                } catch (\Throwable $exception) {
+                } catch (Throwable $exception) {
                     $failures[] = ['id' => $id, 'message' => $exception->getMessage()];
                 }
             }
@@ -281,13 +281,14 @@ class HrdApplicantReviewService
 
     private function applyDecision(JobApplication $application, string $decision, ?string $notes, ?int $hrdUserId): void
     {
-        static $stageStatuses = [];
-        static $applicationStatuses = [];
-
         $isLolos = $decision === 'lolos';
         $stage = $this->resolveAdminStage($application, $hrdUserId);
 
         $result = SelectionResult::firstOrNew(['job_application_id' => $application->id]);
+        if ($result->exists && $result->published_at !== null) {
+            throw new HttpException(422, 'Keputusan seleksi yang sudah dipublikasikan tidak dapat diubah.');
+        }
+
         if (! $result->exists) {
             $result->created_by = $hrdUserId;
         }
@@ -298,7 +299,7 @@ class HrdApplicantReviewService
         ])->save();
 
         $stageStatusCode = $isLolos ? 'passed' : 'failed';
-        $stageStatusId = $stageStatuses[$stageStatusCode] ??= StandardType::byCategory('application_stage_status')
+        $stageStatusId = StandardType::byCategory('application_stage_status')
             ->where('code', $stageStatusCode)
             ->value('id');
 
@@ -316,7 +317,7 @@ class HrdApplicantReviewService
         );
 
         $appStatusCode = $isLolos ? 'in_progress' : 'rejected';
-        $applicationStatusId = $applicationStatuses[$appStatusCode] ??= StandardType::byCategory('job_application_status')
+        $applicationStatusId = StandardType::byCategory('job_application_status')
             ->where('code', $appStatusCode)
             ->value('id');
 
@@ -346,6 +347,9 @@ class HrdApplicantReviewService
                         'position' => $position,
                         'company_name' => $companyName,
                         'notes' => $notes,
+                        'posisi' => $position,
+                        'perusahaan' => $companyName,
+                        'catatan' => $notes,
                     ],
                     false
                 );

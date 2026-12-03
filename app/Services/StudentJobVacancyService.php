@@ -12,6 +12,7 @@ use App\Models\Major;
 use App\Models\StandardType;
 use App\Models\StudentAlumni;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -21,7 +22,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 class StudentJobVacancyService
 {
     public function __construct(
-        protected NotificationService $notificationService
+        protected NotificationService $notificationService,
+        protected ActivityScoreService $activityScoreService
     ) {}
 
     public function getStudentVacancies(
@@ -36,35 +38,11 @@ class StudentJobVacancyService
             $relations['jobApplications'] = fn (HasMany $q) => $q->where('student_alumni_id', $studentAlumniId);
         }
 
-        $query = JobVacancy::with($relations)
-            ->where('is_active', true)
-            ->whereHas('status', function (Builder $q): void {
-                $q->where('code', 'published');
-            })
-            ->where(function (Builder $q): void {
-                $q->whereNull('deadline')->orWhere('deadline', '>=', now()->toDateString());
-            });
-
-        if ($role === 'siswa') {
-            $query->where(function (Builder $q): void {
-                $q->whereHas('targetApplicant', fn (Builder $t) => $t->whereIn('code', ['class_12_only', 'class_12_and_alumni']))
-                    ->orWhereNull('target_applicant_id');
-            });
-        } elseif ($role === 'alumni') {
-            $query->where(function (Builder $q): void {
-                $q->whereHas('targetApplicant', fn (Builder $t) => $t->whereIn('code', ['alumni_only', 'class_12_and_alumni']))
-                    ->orWhereNull('target_applicant_id');
-            });
-        }
-
-        if ($studentMajorId !== null) {
-            $query->where(function (Builder $q) use ($studentMajorId): void {
-                $q->doesntHave('majors')
-                    ->orWhereHas('majors', fn (Builder $m) => $m->where('majors.id', $studentMajorId));
-            });
-        } else {
-            $query->doesntHave('majors');
-        }
+        $query = $this->applyStudentVisibility(
+            JobVacancy::with($relations),
+            $role,
+            $studentMajorId
+        );
 
         if (! empty($filters['search'])) {
             $search = $filters['search'];
@@ -109,16 +87,54 @@ class StudentJobVacancyService
         return $query->orderBy($orderBy, $direction)->paginate($perPage);
     }
 
-    public function getStudentVacancyDetail(string $idOrSlug, ?int $studentAlumniId = null): JobVacancy
+    public function getStudentVacancyDetail(string $idOrSlug, string $role, ?int $studentAlumniId = null, ?int $studentMajorId = null): JobVacancy
     {
         $relations = ['company', 'jobType', 'status', 'targetApplicant', 'majors', 'createdBy'];
         if ($studentAlumniId !== null) {
             $relations['jobApplications'] = fn (HasMany $q) => $q->where('student_alumni_id', $studentAlumniId);
         }
 
-        return JobVacancy::with($relations)
+        return $this->applyStudentVisibility(
+            JobVacancy::with($relations),
+            $role,
+            $studentMajorId
+        )
             ->where(fn (Builder $q) => $q->where('id', $idOrSlug)->orWhere('slug', $idOrSlug))
             ->firstOrFail();
+    }
+
+    private function applyStudentVisibility(Builder $query, string $role, ?int $studentMajorId): Builder
+    {
+        $query->where('is_active', true)
+            ->whereHas('status', function (Builder $q): void {
+                $q->where('code', 'published');
+            })
+            ->where(function (Builder $q): void {
+                $q->whereNull('deadline')->orWhere('deadline', '>=', now()->toDateString());
+            });
+
+        if ($role === 'siswa') {
+            $query->where(function (Builder $q): void {
+                $q->whereHas('targetApplicant', fn (Builder $t) => $t->whereIn('code', ['class_12_only', 'class_12_and_alumni']))
+                    ->orWhereNull('target_applicant_id');
+            });
+        } elseif ($role === 'alumni') {
+            $query->where(function (Builder $q): void {
+                $q->whereHas('targetApplicant', fn (Builder $t) => $t->whereIn('code', ['alumni_only', 'class_12_and_alumni']))
+                    ->orWhereNull('target_applicant_id');
+            });
+        }
+
+        if ($studentMajorId !== null) {
+            $query->where(function (Builder $q) use ($studentMajorId): void {
+                $q->doesntHave('majors')
+                    ->orWhereHas('majors', fn (Builder $m) => $m->where('majors.id', $studentMajorId));
+            });
+        } else {
+            $query->doesntHave('majors');
+        }
+
+        return $query;
     }
 
     public function getFormOptionsForStudent(string $role, ?int $studentMajorId = null): array
@@ -222,10 +238,10 @@ class StudentJobVacancyService
         if (! $vacancy->is_active) {
             throw new HttpException(422, 'Lowongan tidak aktif.');
         }
-        if ($vacancy->status && $vacancy->status->code !== 'published') {
+        if ($vacancy->status?->code !== 'published') {
             throw new HttpException(422, 'Lowongan belum dibuka.');
         }
-        if ($vacancy->deadline && $vacancy->deadline->isPast()) {
+        if ($vacancy->deadline && $vacancy->deadline->toDateString() < now()->toDateString()) {
             throw new HttpException(422, 'Lowongan sudah melewati batas pendaftaran.');
         }
 
@@ -278,12 +294,87 @@ class StudentJobVacancyService
                         'job_application_id' => $application->id,
                         'applicant_name' => $applicantName,
                         'position' => $vacancy->position,
+                        'nama' => $applicantName,
+                        'posisi' => $vacancy->position,
                     ],
                     true
                 );
             }
 
+            $this->activityScoreService->logActivity(
+                $userId,
+                'apply_vacancy',
+                'recruitment',
+                JobApplication::class,
+                $application->id,
+                ['vacancy_title' => $vacancy->title, 'position' => $vacancy->position]
+            );
+
             return $application->load(['jobVacancy.company', 'status']);
         });
+    }
+
+    public function getMonthlyTrends(int $userId): array
+    {
+        $student = StudentAlumni::where('user_id', $userId)->first();
+        $studentId = $student?->id;
+
+        $now = Carbon::now();
+        $rangeStart = $now->copy()->subMonths(5)->startOfMonth();
+        $rangeEnd = $now->copy()->endOfMonth();
+
+        $isSqlite = DB::connection()->getDriverName() === 'sqlite';
+        $vacMonthExpr = $isSqlite
+            ? "strftime('%Y-%m', created_at)"
+            : "to_char(created_at, 'YYYY-MM')";
+
+        $vacancies = JobVacancy::query()
+            ->where('is_active', true)
+            ->whereBetween('created_at', [$rangeStart, $rangeEnd])
+            ->selectRaw("{$vacMonthExpr} as ym, count(*) as total")
+            ->groupBy('ym')
+            ->pluck('total', 'ym')
+            ->all();
+
+        $appMonthExpr = $isSqlite
+            ? "strftime('%Y-%m', COALESCE(applied_at, created_at))"
+            : "to_char(COALESCE(applied_at, created_at), 'YYYY-MM')";
+
+        $myApplications = [];
+        if ($studentId) {
+            $myApplications = JobApplication::query()
+                ->where('student_alumni_id', $studentId)
+                ->where(function ($q) use ($rangeStart, $rangeEnd) {
+                    $q->whereBetween('applied_at', [$rangeStart, $rangeEnd])
+                        ->orWhere(function ($sub) use ($rangeStart, $rangeEnd) {
+                            $sub->whereNull('applied_at')
+                                ->whereBetween('created_at', [$rangeStart, $rangeEnd]);
+                        });
+                })
+                ->selectRaw("{$appMonthExpr} as ym, count(*) as total")
+                ->groupBy('ym')
+                ->pluck('total', 'ym')
+                ->all();
+        }
+
+        $monthNames = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+            5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
+            9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+
+        $months = [];
+        for ($i = 5; $i >= 0; $i--) {
+            $targetMonth = $now->copy()->subMonths($i);
+            $ymKey = $targetMonth->format('Y-m');
+
+            $months[] = [
+                'month' => $monthNames[$targetMonth->month] ?? $targetMonth->format('M'),
+                'lowongan' => (int) ($vacancies[$ymKey] ?? 0),
+                'melamar' => (int) ($myApplications[$ymKey] ?? 0),
+            ];
+        }
+
+        return $months;
     }
 }
